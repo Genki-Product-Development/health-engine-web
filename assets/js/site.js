@@ -1,8 +1,20 @@
-/* Health Engine (營養小火車) — Lightweight static interactions */
+/* Health Engine (營養小火車) — Lightweight static interactions & Appwrite public config sync */
 (function () {
   var STORAGE_KEY = 'he_lang';
   var DEFAULT_LANG = 'tc';
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   var root = document.documentElement;
+
+  var overrides = (typeof window !== 'undefined' && window.HEALTH_ENGINE_CONFIG) || {};
+  var PUBLIC_CONFIG_DEFAULTS = {
+    endpoint: overrides.endpoint || 'https://sgp.cloud.appwrite.io/v1',
+    projectId: overrides.projectId || '6b308003002c8f349048',
+    functionId: overrides.functionId || 'profile_api',
+    route: overrides.route || 'config/public',
+    configUrl: overrides.configUrl || '',
+    fallbackSupportEmail: overrides.fallbackSupportEmail || 'support@healthengine.hk',
+  };
+  var activeSupportEmail = PUBLIC_CONFIG_DEFAULTS.fallbackSupportEmail;
 
   function detectLang() {
     try {
@@ -55,10 +67,94 @@
     }
   }
 
+  function applySupportEmail(email) {
+    if (typeof email !== 'string' || !EMAIL_RE.test(email.trim())) {
+      return;
+    }
+    activeSupportEmail = email.trim();
+
+    document.querySelectorAll('[data-support-email]').forEach(function (el) {
+      el.textContent = activeSupportEmail;
+    });
+
+    document.querySelectorAll('[data-support-mailto]').forEach(function (link) {
+      var subject = link.getAttribute('data-mailto-subject');
+      var href = 'mailto:' + activeSupportEmail;
+      if (subject) {
+        href += '?subject=' + encodeURIComponent(subject);
+      }
+      link.setAttribute('href', href);
+    });
+  }
+
+  function loadSupportEmailFromAppwrite() {
+    if (typeof window.fetch !== 'function') {
+      return;
+    }
+    var urlParams = null;
+    try {
+      urlParams = new URLSearchParams(window.location.search);
+    } catch (_err) {
+      urlParams = null;
+    }
+    var configUrl = (urlParams && urlParams.get('configUrl')) || PUBLIC_CONFIG_DEFAULTS.configUrl;
+    var projectId = (urlParams && urlParams.get('projectId')) || PUBLIC_CONFIG_DEFAULTS.projectId;
+    var endpoint = PUBLIC_CONFIG_DEFAULTS.endpoint.replace(/\/+$/, '');
+
+    var requestPromise;
+    if (configUrl) {
+      requestPromise = window.fetch(configUrl, { method: 'GET' }).then(function (resp) {
+        if (!resp.ok) {
+          return null;
+        }
+        return resp.json();
+      });
+    } else {
+      var execUrl =
+        endpoint + '/functions/' + encodeURIComponent(PUBLIC_CONFIG_DEFAULTS.functionId) + '/executions';
+      requestPromise = window
+        .fetch(execUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Appwrite-Project': projectId,
+          },
+          body: JSON.stringify({
+            body: JSON.stringify({ route: PUBLIC_CONFIG_DEFAULTS.route }),
+            async: false,
+          }),
+        })
+        .then(function (resp) {
+          if (!resp.ok) {
+            return null;
+          }
+          return resp.json();
+        })
+        .then(function (execution) {
+          if (!execution || typeof execution.responseBody !== 'string' || !execution.responseBody.trim()) {
+            return null;
+          }
+          return JSON.parse(execution.responseBody);
+        });
+    }
+
+    requestPromise
+      .then(function (payload) {
+        if (payload && payload.success && payload.config && payload.config.supportEmail) {
+          applySupportEmail(payload.config.supportEmail);
+        }
+      })
+      .catch(function () {
+        // Offline or Web Platform CORS not registered yet in Appwrite Console — keep fallback email.
+      });
+  }
+
   applyLang(detectLang(), false);
 
   document.addEventListener('DOMContentLoaded', function () {
     applyLang(root.getAttribute('data-lang') || DEFAULT_LANG, false);
+    applySupportEmail(activeSupportEmail);
+    loadSupportEmailFromAppwrite();
 
     // Language toggle buttons
     document.querySelectorAll('.lang-btn[data-set-lang]').forEach(function (btn) {
@@ -108,7 +204,7 @@
       });
     }
 
-    // Early access mailto handoff (honest static site — no fake backend submission)
+    // Early access mailto handoff (honest static site — reads support email from Appwrite public config)
     var waitlistForm = document.getElementById('waitlist-form');
     var waitlistStatus = document.getElementById('waitlist-status');
     if (waitlistForm) {
@@ -130,7 +226,9 @@
               (email || '（請填寫）');
 
         var mailto =
-          'mailto:support@healthengine.hk?subject=' +
+          'mailto:' +
+          activeSupportEmail +
+          '?subject=' +
           encodeURIComponent(subject) +
           '&body=' +
           encodeURIComponent(body);
@@ -138,8 +236,8 @@
         if (waitlistStatus) {
           waitlistStatus.textContent =
             lang === 'en'
-              ? 'Opening your email app to send the request to support@healthengine.hk.'
-              : '正在開啟你的電郵程式，寄送登記電郵至 support@healthengine.hk。';
+              ? 'Opening your email app to send the request to ' + activeSupportEmail + '.'
+              : '正在開啟你的電郵程式，寄送登記電郵至 ' + activeSupportEmail + '。';
         }
 
         window.location.href = mailto;
