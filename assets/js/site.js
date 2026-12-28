@@ -121,12 +121,12 @@
         var subject =
           lang === 'en'
             ? 'Health Engine CNY 2027 Early Access Request'
-            : '營養小火車 Health Engine — 2027 農曆新年搶先體驗通知';
+            : '營養小火車 Health Engine — 2027 農曆新年上線通知登記';
         var body =
           lang === 'en'
             ? 'Hi Health Engine team,\n\nPlease notify me when Health Engine launches on iOS App Store and Google Play.\n\nEmail: ' +
               (email || '(please fill in)')
-            : '你好 營養小火車團隊，\n\n請於 App Store 及 Google Play 推出時通知我。\n\n聯絡電郵：' +
+            : '你好：\n\n請於營養小火車 Health Engine 登陸 App Store 及 Google Play 時通知我。\n\n聯絡電郵：' +
               (email || '（請填寫）');
 
         var mailto =
@@ -139,7 +139,7 @@
           waitlistStatus.textContent =
             lang === 'en'
               ? 'Opening your email app to send the request to support@healthengine.hk.'
-              : '正在開啟你的電郵程式，寄送搶先體驗通知至 support@healthengine.hk。';
+              : '正在開啟你的電郵程式，寄送登記電郵至 support@healthengine.hk。';
         }
 
         window.location.href = mailto;
